@@ -1,5 +1,12 @@
-#include "nbody_gpu.h"
-#include <stdio.h>
+#include "nbody_gpu_tiled.h"
+
+#include <cstdlib>
+#include <cstdio>
+#include <cmath>
+#include <ctime>
+#include <opencv2/opencv.hpp>
+
+namespace nbody_gpu_tiled {
 
 __host__ void NBody::assign_pos() {
     const double cx = WIDTH / 2.0;
@@ -90,3 +97,61 @@ __global__ void comp_motion_kernel(NBody nbody, Particle *history, int step) {
 
     history[step * nbody.n + idx] = nbody.p_d[idx];
 }
+
+void run(const SimConfig &cfg) {
+    std::srand(static_cast<unsigned>(std::time(nullptr)));
+
+    NBody nbody;
+    nbody.n = cfg.n > 0 ? cfg.n : DEFAULT_N;
+    nbody.n_padded = ((nbody.n + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
+
+    nbody.p_h = (Particle *)malloc(nbody.n_padded * sizeof(Particle));
+    nbody.assign_pos();
+
+    // Pad with zero-mass particles so every block has a full BLOCK_SIZE
+    // tile to load, with no effect on the real particles' forces.
+    for (int i = nbody.n; i < nbody.n_padded; ++i)
+        nbody.p_h[i].mass = 0.0;
+
+    cudaMalloc((void**)&nbody.p_d, nbody.n_padded * sizeof(Particle));
+    cudaMemcpy(nbody.p_d, nbody.p_h, nbody.n_padded * sizeof(Particle), cudaMemcpyHostToDevice);
+
+    Particle *history_d;
+    cudaMalloc((void**)&history_d, (size_t)cfg.num_steps * nbody.n * sizeof(Particle));
+    Particle *history_h = (Particle *)malloc((size_t)cfg.num_steps * nbody.n * sizeof(Particle));
+
+    dim3 dim_block(BLOCK_SIZE);
+    dim3 dim_grid(nbody.n_padded / BLOCK_SIZE);
+    size_t shared_mem_size = BLOCK_SIZE * sizeof(Particle);
+
+    for (int step = 0; step < cfg.num_steps; ++step) {
+        comp_force_kernel<<<dim_grid, dim_block, shared_mem_size>>>(nbody);
+        comp_motion_kernel<<<dim_grid, dim_block>>>(nbody, history_d, step);
+    }
+    cudaDeviceSynchronize();
+
+    cudaMemcpy(history_h, history_d, (size_t)cfg.num_steps * nbody.n * sizeof(Particle), cudaMemcpyDeviceToHost);
+
+    if (cfg.gui) {
+        cv::namedWindow("N-Body Simulation (GPU tiled)", cv::WINDOW_AUTOSIZE);
+        for (int step = 0; step < cfg.num_steps; ++step) {
+            cv::Mat frame = cv::Mat::zeros(HEIGHT, WIDTH, CV_8UC3);
+            for (int i = 0; i < nbody.n; ++i) {
+                const Particle &p = history_h[step * nbody.n + i];
+                cv::Point center(static_cast<int>(p.pos[0]), static_cast<int>(p.pos[1]));
+                cv::circle(frame, center, 2, cv::Scalar(255, 255, 255), cv::FILLED);
+            }
+
+            cv::imshow("N-Body Simulation (GPU tiled)", frame);
+            if (cv::waitKey(10) == 27) // ESC to quit
+                break;
+        }
+    }
+
+    cudaFree(nbody.p_d);
+    cudaFree(history_d);
+    free(nbody.p_h);
+    free(history_h);
+}
+
+} // namespace nbody_gpu_tiled

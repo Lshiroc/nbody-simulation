@@ -7,7 +7,7 @@ set(CMAKE_CUDA_SEPARABLE_COMPILATION ON)
 
 set(CMAKE_CUDA_ARCHITECTURES 86)
 
-project(emboss LANGUAGES CXX CUDA)
+project(final_project LANGUAGES CXX CUDA)
 
 set(CMAKE_CXX_STANDARD 17)
 
@@ -29,7 +29,12 @@ if(CMAKE_CUDA_COMPILER)
     set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} -Xnvlink -w")
 endif()
 
-add_executable(final_project main.cu nbody_gpu.cu)
-target_include_directories(final_project PRIVATE includes)
+add_executable(final_project
+	src/main.cu
+	src/nbody_cpu.cpp
+	src/nbody_gpu_naive.cu
+	src/nbody_gpu_tiled.cu
+)
+target_include_directories(final_project PRIVATE include)
 target_link_libraries(final_project PUBLIC CUDA::cudart)
 target_link_libraries(final_project PUBLIC ${OpenCV_LIBS})
