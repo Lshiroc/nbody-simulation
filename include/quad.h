@@ -1,3 +1,6 @@
+#ifndef QUAD_H
+#define QUAD_H
+
 #include <iostream>
 #include "nbody_common.h"
 
@@ -15,10 +18,16 @@ class Quad {
     float center_of_mass[DIM];
     float total_mass;
 
+    Quad *get_quadrant(Particle *p);
+
 public:
     Quad();
+    ~Quad();
     void set_boundaries(float ltx, float lty, float brx, float bry);
     void add_child(Particle *p);
-    // void calc_center_of_mass();
-    void calc_force_from(Particle *p1, Particle *p2);
+    void apply_force(Particle *p);
+    void clear();
+    bool has_subquads();
 };
+
+#endif

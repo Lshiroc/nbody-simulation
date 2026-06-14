@@ -1,4 +1,4 @@
-#include "include/quad.h"
+#include "quad.h"
 #include <cmath>
 
 Quad::Quad() {
@@ -6,126 +6,149 @@ Quad::Quad() {
     topRightTree = NULL;
     botLeftTree = NULL;
     botRightTree = NULL;
+
+    child = NULL;
+    total_mass = 0;
+    center_of_mass[0] = 0;
+    center_of_mass[1] = 0;
+}
+
+Quad::~Quad() {
+    delete topLeftTree;
+    delete topRightTree;
+    delete botLeftTree;
+    delete botRightTree;
+}
+
+// Frees the subtrees and resets this node to an empty leaf, keeping
+// its boundaries, so the tree can be rebuilt from scratch each step.
+void Quad::clear() {
+    delete topLeftTree;
+    delete topRightTree;
+    delete botLeftTree;
+    delete botRightTree;
+
+    topLeftTree = NULL;
+    topRightTree = NULL;
+    botLeftTree = NULL;
+    botRightTree = NULL;
+
+    child = NULL;
+    total_mass = 0;
+    center_of_mass[0] = 0;
+    center_of_mass[1] = 0;
 }
 
 void Quad::set_boundaries(float ltx, float lty, float brx, float bry) {
     topLeftPos[0] = ltx;
     topLeftPos[1] = lty;
     botRightPos[0] = brx;
-    botRightPos[1] = brx;
+    botRightPos[1] = bry;
 }
 
+// Returns the child quadrant that contains p's position, creating it
+// (with the correct boundaries) if it doesn't exist yet.
+Quad *Quad::get_quadrant(Particle *p) {
+    float midX = (topLeftPos[0] + botRightPos[0]) / 2;
+    float midY = (topLeftPos[1] + botRightPos[1]) / 2;
+
+    bool left = p->pos[0] < midX;
+    bool top = p->pos[1] < midY;
+
+    Quad **target;
+    float ltx, lty, brx, bry;
+
+    if (top && left) {
+        target = &topLeftTree;
+        ltx = topLeftPos[0]; lty = topLeftPos[1];
+        brx = midX;          bry = midY;
+    } else if (top && !left) {
+        target = &topRightTree;
+        ltx = midX;          lty = topLeftPos[1];
+        brx = botRightPos[0]; bry = midY;
+    } else if (!top && left) {
+        target = &botLeftTree;
+        ltx = topLeftPos[0]; lty = midY;
+        brx = midX;          bry = botRightPos[1];
+    } else {
+        target = &botRightTree;
+        ltx = midX; lty = midY;
+        brx = botRightPos[0]; bry = botRightPos[1];
+    }
+
+    if (*target == NULL) {
+        *target = new Quad();
+        (*target)->set_boundaries(ltx, lty, brx, bry);
+    }
+
+    return *target;
+}
+
+// Adds child to the appripriate quadrant
+// or to the quad region itself
 void Quad::add_child(Particle *p) {
-    bool l;
-    bool r;
-    bool t;
-    bool b;
-
-    /* TODO:
-        how to calculate the force with barnes hut.
-        visualize the quadrants if possible. maybe 
-        show step-by-step execution via arrow keys on keyboard.
-    */
-
-    if (botRightPos[0] / 2 > p->pos[0]) {
-        l = true;
-    } else {
-        r = true;
-    }
-
-    if (botRightPos[1] / 2 > p->pos[1]) {
-        t = true;
-    } else {
-        b = true;
-    }
-
-    Quad *tempQuad;
-    if (t && l) {
-        tempQuad = topLeftTree;
-    } else if (t && r) {
-        tempQuad = topRightTree;
-    } else if (b && l) {
-        tempQuad = botLeftTree;
-    } else if (b && r) {
-        tempQuad = botRightTree;
-    }
-
-    if (tempQuad == NULL) {
-        tempQuad = new Quad();
-    }
-    if (tempQuad->child != NULL) {
-        tempQuad->add_child(tempQuad->child);
-        tempQuad->add_child(p);
-        tempQuad->child = NULL;
-    } else if (topLeftTree == NULL && topRightTree == NULL 
-        && botLeftTree == NULL && botRightTree == NULL) {
-        tempQuad->add_child(p);
-    } else {
-        tempQuad->child = p;
-        tempQuad->total_mass += p->mass;
-    }
-
+    // every body that falls within this quad's region contributes
+    // to its aggregate mass and center of mass, regardless of depth
     double comx = center_of_mass[0] * total_mass;
     double comy = center_of_mass[1] * total_mass;
     total_mass += p->mass;
-    center_of_mass[0] = (comx + p->pos[0]*p->mass) / total_mass;
-    center_of_mass[1] = (comy + p->pos[1]*p->mass) / total_mass;
-}
+    center_of_mass[0] = (comx + p->pos[0] * p->mass) / total_mass;
+    center_of_mass[1] = (comy + p->pos[1] * p->mass) / total_mass;
 
-// TODO: This is trash, rewrite it
-// every quad should has center of mass
-// even if the node is not their direct child but grandchild
-// it should be included in the calculation.
-// Calculate it every time a node is added
-// not all at once, bcs that doesn't make sense
-// void Quad::calc_center_of_mass() {
-//     double x{};
-//     double y{};
-//     Quad *sub_quads[] = {topLeftTree, topRightTree, 
-//                         botLeftTree, botRightTree};
-//     for (int i = 0; i < 4; i++) {
-//         Quad *tempQuad = sub_quads[i];
-        
-//         if (tempQuad->child != NULL) {
-//             x += tempQuad->child->pos[0]*tempQuad->child->mass;
-//             y += tempQuad->child->pos[1]*tempQuad->child->mass;
-//         }
-//     }
-
-//     center_of_mass[0] = x / total_mass;
-//     center_of_mass[1] = x / total_mass;
-// }
-
-void Quad::calc_force_from(Particle *p1, Particle *p2) {
-    double dist = std::sqrt(
-        std::pow(p1->pos[1] - p2->pos[1], 2) +
-        std::pow(p1->pos[0] - p2->pos[0], 2)
-    );
-    double s = botRightPos[0] - topLeftPos[0];
-    
-    // if (current node is external node and it is not body x)
-    // calculate the force exerted by current node
-    // on the body x
-    // and add that force to the body x's net force
-
-    if (s / dist < theta) {
-        // treat this internal node as a single body
-        // and calculate the force it exerts on body x
-        // and add this force to body x's net force    
-    } else {
-        // run the procedure recursively on
-        // each of the current node's children
+    if (has_subquads()) {
+        // internal node: descend into the quadrant p belongs to
+        get_quadrant(p)->add_child(p);
+        return;
     }
 
-    // not sure how this will be executed?
-    // select a node and calculate others or both-ways?
-    // what do the tutorial mean by the pair-wise??
-    // read more
+    if (child == NULL) {
+        // empty leaf: place the body here
+        child = p;
+        return;
+    }
 
-    // external node = a node that contains only one body
-    // internal node = a node that contains multiple bodies/parent node
-    
-    // check s / d < theta
-    // s = width of the region represented by the internal node
-    // d = distance from the point
+    // occupied leaf: split into 4 quadrants and re-insert both bodies
+    Particle *old_child = child;
+    child = NULL;
+    get_quadrant(old_child)->add_child(old_child);
+    get_quadrant(p)->add_child(p);
+}
+
+// Wrapper for calculating the force/interaction
+// between particles based on their distance and mass
+void Quad::apply_force(Particle *p) {
+    double s = botRightPos[0] - topLeftPos[0];
+    double dist = std::sqrt(
+        std::pow(center_of_mass[1] - p->pos[1], 2) +
+        std::pow(center_of_mass[0] - p->pos[0], 2)
+    );
+
+    if (!has_subquads()) {
+        // external node: add the force from this single body,
+        // unless it's the particle we're computing the force for
+        if (child != NULL && child != p) {
+            accumulate_gravity(p, child->pos, child->mass);
+        }
+    } else if (s / dist < theta) {
+        // internal node, but far enough away to be treated as
+        // a single body located at its center of mass
+        double com[DIM] = {center_of_mass[0], center_of_mass[1]};
+        accumulate_gravity(p, com, total_mass);
+    } else {
+        // too close: recurse into the children for a more accurate result
+        if (topLeftTree) topLeftTree->apply_force(p);
+        if (topRightTree) topRightTree->apply_force(p);
+        if (botLeftTree) botLeftTree->apply_force(p);
+        if (botRightTree) botRightTree->apply_force(p);
+    }
+}
+
+// Returns wheter a quad has subquads or not
+bool Quad::has_subquads() {
+    if (topLeftTree != NULL || topRightTree != NULL || 
+        botLeftTree != NULL || botRightTree != NULL) {
+        return true;
+    }
+
+    return false;
 }

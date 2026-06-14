@@ -28,4 +28,8 @@ struct SimConfig {
     bool gui = true;
 };
 
+// Adds the gravitational force exerted by a mass at `pos` on `target`
+// to target->force (Newton's law of gravitation, softened).
+void accumulate_gravity(Particle *target, const double pos[DIM], double mass);
+
 #endif

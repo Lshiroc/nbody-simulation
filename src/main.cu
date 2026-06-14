@@ -2,6 +2,7 @@
 #include "nbody_cpu.h"
 #include "nbody_gpu_naive.h"
 #include "nbody_gpu_tiled.h"
+#include "nbody_bh_cpu.h" 
 
 #include <iostream>
 #include <string>
@@ -9,7 +10,7 @@
 namespace {
 
 void print_usage(const char *prog) {
-    std::cerr << "Usage: " << prog << " --impl=<cpu|gpu-naive|gpu-tiled> [options]\n"
+    std::cerr << "Usage: " << prog << " --impl=<cpu|gpu-naive|gpu-tiled|bh-cpu> [options]\n"
               << "Options:\n"
               << "  --impl=<name>    Implementation to run (default: cpu)\n"
               << "  -n, --n=<N>      Number of particles (default: implementation-specific)\n"
@@ -63,6 +64,8 @@ int main(int argc, char const *argv[]) {
         nbody_gpu_naive::run(cfg);
     } else if (impl == "gpu-tiled") {
         nbody_gpu_tiled::run(cfg);
+    } else if (impl == "bh-cpu") {
+        nbody_bh_cpu::run(cfg);
     } else {
         std::cerr << "Unknown implementation: " << impl << "\n";
         print_usage(argv[0]);

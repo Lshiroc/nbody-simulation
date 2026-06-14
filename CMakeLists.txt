@@ -34,6 +34,9 @@ add_executable(final_project
 	src/nbody_cpu.cpp
 	src/nbody_gpu_naive.cu
 	src/nbody_gpu_tiled.cu
+	src/nbody_common.cpp
+	src/quad.cpp
+	src/nbody_bh_cpu.cpp
 )
 target_include_directories(final_project PRIVATE include)
 target_link_libraries(final_project PUBLIC CUDA::cudart)
