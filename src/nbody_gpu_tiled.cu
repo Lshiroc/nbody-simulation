@@ -1,9 +1,11 @@
 #include "nbody_gpu_tiled.h"
+#include "render.h"
 
 #include <cstdlib>
 #include <cstdio>
 #include <cmath>
 #include <ctime>
+#include <chrono>
 #include <opencv2/opencv.hpp>
 
 namespace nbody_gpu_tiled {
@@ -124,26 +126,51 @@ void run(const SimConfig &cfg) {
     dim3 dim_grid(nbody.n_padded / BLOCK_SIZE);
     size_t shared_mem_size = BLOCK_SIZE * sizeof(Particle);
 
+    cudaEvent_t ev0, ev1, ev2;
+    cudaEventCreate(&ev0);
+    cudaEventCreate(&ev1);
+    cudaEventCreate(&ev2);
+
+    if (cfg.profile)
+        std::printf("impl,n,step,force_ms,motion_ms\n");
+
+    double total_force = 0, total_motion = 0;
     for (int step = 0; step < cfg.num_steps; ++step) {
+        cudaEventRecord(ev0);
         comp_force_kernel<<<dim_grid, dim_block, shared_mem_size>>>(nbody);
+        cudaEventRecord(ev1);
         comp_motion_kernel<<<dim_grid, dim_block>>>(nbody, history_d, step);
+        cudaEventRecord(ev2);
+        cudaEventSynchronize(ev2);
+
+        if (cfg.profile) {
+            float force_ms = 0, motion_ms = 0;
+            cudaEventElapsedTime(&force_ms, ev0, ev1);
+            cudaEventElapsedTime(&motion_ms, ev1, ev2);
+            total_force  += force_ms;
+            total_motion += motion_ms;
+            std::printf("gpu-tiled,%d,%d,%.3f,%.3f\n", nbody.n, step, force_ms, motion_ms);
+        }
     }
     cudaDeviceSynchronize();
+
+    cudaEventDestroy(ev0);
+    cudaEventDestroy(ev1);
+    cudaEventDestroy(ev2);
+
+    if (cfg.profile)
+        std::printf("# avg force: %.3f ms  avg motion: %.3f ms  over %d steps\n",
+                    total_force / cfg.num_steps, total_motion / cfg.num_steps, cfg.num_steps);
 
     cudaMemcpy(history_h, history_d, (size_t)cfg.num_steps * nbody.n * sizeof(Particle), cudaMemcpyDeviceToHost);
 
     if (cfg.gui) {
-        cv::namedWindow("N-Body Simulation (GPU tiled)", cv::WINDOW_AUTOSIZE);
+        cv::Mat frame;
+        cv::namedWindow("N-Body GPU Tiled", cv::WINDOW_AUTOSIZE);
         for (int step = 0; step < cfg.num_steps; ++step) {
-            cv::Mat frame = cv::Mat::zeros(HEIGHT, WIDTH, CV_8UC3);
-            for (int i = 0; i < nbody.n; ++i) {
-                const Particle &p = history_h[step * nbody.n + i];
-                cv::Point center(static_cast<int>(p.pos[0]), static_cast<int>(p.pos[1]));
-                cv::circle(frame, center, 2, cv::Scalar(255, 255, 255), cv::FILLED);
-            }
-
-            cv::imshow("N-Body Simulation (GPU tiled)", frame);
-            if (cv::waitKey(10) == 27) // ESC to quit
+            render_frame(frame, history_h + step * nbody.n, nbody.n);
+            cv::imshow("N-Body GPU Tiled", frame);
+            if (cv::waitKey(10) == 27)
                 break;
         }
     }

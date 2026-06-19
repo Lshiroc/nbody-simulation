@@ -1,8 +1,11 @@
 #include "quad.h"
 #include "nbody_bh_cpu.h"
 #include "nbody_common.h"
+#include "render.h"
 #include <cmath>
 #include <cstdlib>
+#include <chrono>
+#include <cstdio>
 #include <opencv2/opencv.hpp>
 
 namespace nbody_bh_cpu {
@@ -63,6 +66,8 @@ void NBody::comp_all() {
 }
 
 void run(const SimConfig &cfg) {
+    using clk = std::chrono::high_resolution_clock;
+
     int n = cfg.n > 0 ? cfg.n : DEFAULT_N;
 
     NBody nbody(n);
@@ -71,23 +76,30 @@ void run(const SimConfig &cfg) {
 
     cv::Mat frame;
     if (cfg.gui)
-        cv::namedWindow("N-Body Simulation (CPU)", cv::WINDOW_AUTOSIZE);
+        cv::namedWindow("N-Body Barnes-Hut (CPU)", cv::WINDOW_AUTOSIZE);
 
+    if (cfg.profile)
+        std::printf("impl,n,step,step_ms\n");
+
+    double total_ms = 0.0;
     for (int step = 0; step < cfg.num_steps; ++step) {
+        auto t0 = clk::now();
         nbody.comp_all();
+        double ms = std::chrono::duration<double, std::milli>(clk::now() - t0).count();
+        total_ms += ms;
+
+        if (cfg.profile)
+            std::printf("bh-cpu,%d,%d,%.3f\n", n, step, ms);
 
         if (cfg.gui) {
-            frame = cv::Mat::zeros(HEIGHT, WIDTH, CV_8UC3);
-            for (int i = 0; i < n; ++i) {
-                const Particle &part = nbody.p[i];
-                cv::Point center(static_cast<int>(part.pos[0]), static_cast<int>(part.pos[1]));
-                cv::circle(frame, center, 2, cv::Scalar(255, 255, 255), cv::FILLED);
-            }
-
-            cv::imshow("N-Body Simulation (CPU)", frame);
-            if (cv::waitKey(10) == 27) // ESC to quit
+            render_frame(frame, nbody.p.data(), n);
+            cv::imshow("N-Body Barnes-Hut (CPU)", frame);
+            if (cv::waitKey(10) == 27)
                 break;
         }
     }
+
+    if (cfg.profile)
+        std::printf("# avg step: %.3f ms over %d steps\n", total_ms / cfg.num_steps, cfg.num_steps);
 }
-} // namespace nbody_quad_cpu
+} // namespace nbody_bh_cpu

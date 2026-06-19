@@ -143,6 +143,16 @@ void Quad::apply_force(Particle *p) {
     }
 }
 
+Quad *Quad::get_subquad(int i) const {
+    switch (i) {
+        case 0: return topLeftTree;
+        case 1: return topRightTree;
+        case 2: return botLeftTree;
+        case 3: return botRightTree;
+    }
+    return nullptr;
+}
+
 // Returns wheter a quad has subquads or not
 bool Quad::has_subquads() {
     if (topLeftTree != NULL || topRightTree != NULL || 

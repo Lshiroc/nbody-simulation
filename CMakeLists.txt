@@ -34,6 +34,7 @@ add_executable(final_project
 	src/nbody_cpu.cpp
 	src/nbody_gpu_naive.cu
 	src/nbody_gpu_tiled.cu
+	src/nbody_bh_gpu.cu
 	src/nbody_common.cpp
 	src/quad.cpp
 	src/nbody_bh_cpu.cpp

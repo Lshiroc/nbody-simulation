@@ -28,6 +28,12 @@ public:
     void apply_force(Particle *p);
     void clear();
     bool has_subquads();
+
+    const float *get_com() const { return center_of_mass; }
+    float get_total_mass() const { return total_mass; }
+    float get_size() const { return botRightPos[0] - topLeftPos[0]; }
+    Particle *get_child() const { return child; }
+    Quad *get_subquad(int i) const;
 };
 
 #endif

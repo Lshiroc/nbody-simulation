@@ -2,7 +2,8 @@
 #include "nbody_cpu.h"
 #include "nbody_gpu_naive.h"
 #include "nbody_gpu_tiled.h"
-#include "nbody_bh_cpu.h" 
+#include "nbody_bh_cpu.h"
+#include "nbody_bh_gpu.h"
 
 #include <iostream>
 #include <string>
@@ -10,12 +11,13 @@
 namespace {
 
 void print_usage(const char *prog) {
-    std::cerr << "Usage: " << prog << " --impl=<cpu|gpu-naive|gpu-tiled|bh-cpu> [options]\n"
+    std::cerr << "Usage: " << prog << " --impl=<cpu|gpu-naive|gpu-tiled|bh-cpu|bh-gpu> [options]\n"
               << "Options:\n"
               << "  --impl=<name>    Implementation to run (default: cpu)\n"
               << "  -n, --n=<N>      Number of particles (default: implementation-specific)\n"
               << "  --steps=<N>      Number of simulation steps (default: 2000)\n"
               << "  --no-gui         Run without visualization\n"
+              << "  --profile        Print per-step CSV timing to stdout\n"
               << "  -h, --help       Show this help message\n";
 }
 
@@ -51,6 +53,8 @@ int main(int argc, char const *argv[]) {
             cfg.num_steps = std::stoi(take_value(argc, argv, i, arg));
         } else if (arg == "--no-gui") {
             cfg.gui = false;
+        } else if (arg == "--profile") {
+            cfg.profile = true;
         } else {
             std::cerr << "Unknown argument: " << arg << "\n";
             print_usage(argv[0]);
@@ -66,6 +70,8 @@ int main(int argc, char const *argv[]) {
         nbody_gpu_tiled::run(cfg);
     } else if (impl == "bh-cpu") {
         nbody_bh_cpu::run(cfg);
+    } else if (impl == "bh-gpu") {
+        nbody_bh_gpu::run(cfg);
     } else {
         std::cerr << "Unknown implementation: " << impl << "\n";
         print_usage(argv[0]);

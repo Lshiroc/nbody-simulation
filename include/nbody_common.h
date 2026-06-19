@@ -26,6 +26,7 @@ struct SimConfig {
     int n = 0;            // 0 means "use the implementation's default"
     int num_steps = 2000;
     bool gui = true;
+    bool profile = false; // print per-step CSV timing to stdout
 };
 
 // Adds the gravitational force exerted by a mass at `pos` on `target`
